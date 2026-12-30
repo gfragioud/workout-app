@@ -278,6 +278,8 @@ const movesView = () => `<section class="page">
   <p>The pairings, rep ranges and light sixth week are coaching judgement built on that evidence, not something a study tested as one program. Full supermans, sit-ups and deep dips are left out because gentler moves train the same muscles.</p>
 </section>`;
 
+const restoreForm = '<form id="restore"><label>Paste a backup <textarea id="paste" rows="3"></textarea></label><button>Restore it</button></form>';
+
 function progressView() {
   const n = S.log.length % (DAYS.length * WEEKS), first = S.tests[0];
   const diff = (t, k) => t[k] - first[k];
@@ -299,7 +301,7 @@ function progressView() {
     <h2>Backup</h2>
     <p>Copy this text somewhere safe, or paste it on another phone to continue there.</p>
     <button data-act="copy">Copy backup</button>
-    <form id="restore"><label>Paste a backup <textarea id="paste" rows="3"></textarea></label><button>Restore it</button></form>
+    ${restoreForm}
     <p class="note" role="status" id="msg">${message}</p>
   </section>`;
 }
@@ -323,7 +325,7 @@ function setupView() {
     ${last ? '<button type="button" class="plain" data-act="cancel">Cancel</button>' : ''}
     <p class="note" role="status" id="msg">${message}</p>
     <p class="hint">End each set while you could still do one or two clean reps. Stop the session if you feel sharp pain, dizziness or chest pain.</p>
-  </form></section>`;
+  </form>${last ? '' : `<h2>Already have a backup?</h2>${restoreForm}`}</section>`;
 }
 
 const doneView = () => `<section class="hero"><div class="info">

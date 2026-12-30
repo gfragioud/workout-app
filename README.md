@@ -15,6 +15,6 @@ Run it with `python3 -m http.server` and open http://localhost:8000. Check the t
 
 Serve the folder from any static host over HTTPS, open it in Chrome and choose "Add to Home screen". GitHub Pages works, from Settings > Pages > Deploy from a branch, but on a free account the repository must be public first.
 
-Progress lives in the browser. Use Progress > Copy backup to move it to another phone.
+Progress lives in the browser. Use Progress > Copy backup to move it to another phone, then paste it at the bottom of the setup screen there.
 
 The Archivo font is under the SIL Open Font License, in `archivo-LICENSE.txt`.
