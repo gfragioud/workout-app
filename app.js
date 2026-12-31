@@ -1,4 +1,4 @@
-import { EX, SLOTS, DAYS, WEEKS, TESTS, exOf, start, place, advance, buildSteps, testSteps, minutes, where, parseWeights, parseState } from './plan.js';
+import { EX, SLOTS, DAYS, WEEKS, TESTS, GOALS, exOf, range, backGoal, best, start, place, advance, buildSteps, testSteps, minutes, where, parseWeights, parseState } from './plan.js';
 import { svg, run } from './figure.js';
 
 const KEY = 'bar-and-floor';
@@ -82,6 +82,11 @@ const goalText = (id, goal, kg) => {
   const ex = EX[id];
   return `${goal} ${ex.hold ? 'seconds' : 'reps'}${ex.per || ex.both ? ' per side' : ''}${ex.kg && kg ? `, ${kg} kg` : ''}`;
 };
+const slotText = k => {
+  const st = S.slots[k], text = goalText(exOf(k, st), st.goal, st.kg);
+  return SLOTS[k].back ? `${text} or more, then sets of ${backGoal(k, st)}` : text;
+};
+const LONG = 'One long set. Stop with one or two clean reps left';
 const kgOf = step => step.slot && S.slots[step.slot].kg;
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -116,6 +121,7 @@ function enter(i) {
   } else {
     beep(880, 0.4);
     if (step.test) say('As many clean reps as you can. Stop when your form breaks.');
+    else if (step.long) say(LONG);
     else say(ex.hold && step.slot && step.side ? `${step.side} side. Go` : ex.do[(step.set ?? 0) % ex.do.length]);
   }
 }
@@ -194,7 +200,7 @@ function playerView() {
   const heading = resting ? (step.note ?? (step.secs > 10 ? 'Rest' : 'Get ready')) : ex.n;
   const line = resting ? `Next: ${ex.n}${show.side ? `, ${show.side.toLowerCase()} side` : ''}`
     : show.note ?? `Set ${show.set + 1} of ${show.sets}${show.side ? `, ${show.side.toLowerCase()} side` : ''}`;
-  const target = show.test ? 'As many clean reps as you can' : show.slot || !ex.hold ? cap(goalText(show.ex, show.goal, kg)) : `${show.goal} seconds`;
+  const target = show.test ? 'As many clean reps as you can' : show.slot || !ex.hold ? cap(goalText(show.ex, show.goal, kg)) + (show.long ? ' or more' : '') : `${show.goal} seconds`;
   return `<section class="player ${resting ? 'rest' : 'work'}">
     <div id="fill"></div>
     <header>
@@ -205,7 +211,7 @@ function playerView() {
     <div class="stage">${svg(show.ex, true, show.side === 'Right')}</div>
     <div class="info">
       ${resting ? `<h1>${heading}</h1><p>${line}</p>` : `<p>${line}</p><h1>${heading}</h1>`}
-      <p class="cue">${resting ? target : step.test ? 'Stop when your form breaks.' : ex.do[(show.set ?? 0) % ex.do.length] + '.'}</p>
+      <p class="cue">${resting ? target : step.test ? 'Stop when your form breaks.' : step.long ? LONG + '.' : ex.do[(show.set ?? 0) % ex.do.length] + '.'}</p>
       ${sleepy && P.i === 0 ? '<p class="cue">This phone may dim the screen during sets. Raise its screen timeout in Settings.</p>' : ''}
       ${timed ? `<div class="clock" id="clock" role="timer">${big}</div>` : `
         <div class="count">
@@ -213,7 +219,7 @@ function playerView() {
           <input id="reps" type="number" inputmode="numeric" min="0" max="999" value="${P.n}" aria-label="Reps done">
           <button data-act="more" aria-label="One rep more">+</button>
         </div>
-        <p class="cue">${step.test ? 'Enter the reps you managed.' : `Goal: ${goalText(show.ex, show.goal)}. Change it if you did more or fewer.`}</p>`}
+        <p class="cue">${step.test ? 'Enter the reps you managed.' : `Goal: ${goalText(show.ex, show.goal)}${show.long ? ' or more' : ''}. Change it if you did more or fewer.`}</p>`}
       ${ex.kg && show.slot ? `<label class="kgs">Weight <select id="kg" data-slot="${show.slot}">${S.weights.map(w => `<option${w === kg ? ' selected' : ''} value="${w}">${w} kg</option>`).join('')}</select></label>` : ''}
       ${first ? `<p class="cue">First time: pick a weight you could lift about ${show.goal + 4} times.</p>` : ''}
     </div>
@@ -251,11 +257,11 @@ function todayView() {
   ${trained && !S.active ? '<p class="note">You have trained today. Rest now and this session will be ready tomorrow.</p>' : ''}
   ${retest && !S.active ? `<p class="note">${gap >= 21 ? `It has been ${gap} days. Test your max reps again so your targets fit.` : 'Six weeks done. Test your max reps to see what you gained.'}
     <button data-act="test">Start the max test</button></p>` : ''}
-  ${w.light ? '<p class="note">Light week: one set fewer per exercise, same targets. Your joints and tendons catch up before the next block.</p>' : ''}
+  ${w.light ? '<p class="note">Light week: one set fewer per exercise, same targets, and no long push-up set. Your joints and tendons catch up before the next block.</p>' : ''}
   <section class="page">
     <div class="days" role="group" aria-label="Choose a session">${DAYS.map((x, i) => `<button data-act="pick" data-day="${i}" aria-pressed="${i === day}">${x.n.split(' ')[0]} ${x.f.toLowerCase()}</button>`).join('')}</div>
     ${d.blocks.map(([rounds, , pair]) => `<h2>${plural(w.light ? rounds - 1 : rounds, 'round')}, alternating</h2><div class="moves">${pair.map(k =>
-      row(exOf(k, S.slots[k]), k, goalText(exOf(k, S.slots[k]), S.slots[k].goal, S.slots[k].kg))).join('')}</div>`).join('')}
+      row(exOf(k, S.slots[k]), k, w.light && SLOTS[k].back ? goalText(exOf(k, S.slots[k]), backGoal(k, S.slots[k])) : slotText(k))).join('')}</div>`).join('')}
     <p class="hint">Train four days a week, such as Monday, Tuesday, Thursday and Friday. Pull and push days alternate, so no muscle works two days running.</p>
   </section>`;
 }
@@ -265,6 +271,7 @@ const WHY = [
   ['Exercises come in pairs', 'Alternating moves that do not compete saves time without costing strength or size.', 'Superset meta-analysis', 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12011898/'],
   ['Rest is long enough', 'Pairing leaves two minutes or more between sets for the same muscle. Resting over a minute gives a small muscle-growth benefit.', 'Rest interval meta-analysis', 'https://pubmed.ncbi.nlm.nih.gov/39205815/'],
   ['Stop one or two reps early', 'Training to failure is probably no better for muscle growth than stopping just short of it, and it costs you more recovery.', 'Proximity to failure review', 'https://pubmed.ncbi.nlm.nih.gov/36334240/'],
+  ['Volume days chase reps', 'You get better at what you practise, so these days use regular push-ups and pull-ups. High reps are the usual way to build endurance, though studies are less clear-cut than the advice.', 'Repetition continuum review', 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7927075/'],
   ['Reps first, then weight', 'Adding reps and adding weight both work, so limited dumbbells are no barrier.', 'Load versus reps trial', 'https://pubmed.ncbi.nlm.nih.gov/36199287/'],
 ];
 
@@ -272,7 +279,7 @@ const movesView = () => `<section class="page">
   <h1>Moves</h1>
   <p>Each job in the plan has versions from easier to harder. The app moves you up when you reach the top of a range. Tap one to see how to do it or to switch.</p>
   ${Object.entries(SLOTS).map(([k, s]) => `<h2>${s.n}</h2><div class="moves">${s.list.map((id, v) =>
-    row(id, k, v === S.slots[k].v ? `Current: ${goalText(id, S.slots[k].goal, S.slots[k].kg)}` : `${EX[id].r[0]} to ${goalText(id, EX[id].r[1])}`)).join('')}</div>`).join('')}
+    row(id, k, v === S.slots[k].v ? `Current: ${slotText(k)}` : `${range(k, v)[0]} to ${goalText(id, range(k, v)[1])}`)).join('')}</div>`).join('')}
   <h2>Why the plan looks like this</h2>
   <dl>${WHY.map(([t, text, source, url]) => `<dt>${t}</dt><dd>${text} <a href="${url}" target="_blank" rel="noopener">${source}</a></dd>`).join('')}</dl>
   <p>The pairings, rep ranges and light sixth week are coaching judgement built on that evidence, not something a study tested as one program. Full supermans, sit-ups and deep dips are left out because gentler moves train the same muscles.</p>
@@ -285,6 +292,8 @@ function progressView() {
   const diff = (t, k) => t[k] - first[k];
   return `<section class="page">
     <h1>Progress</h1>
+    <h2>Your goals, best set so far</h2>
+    ${Object.entries(GOALS).map(([k, goal]) => { const n = best(S, k); return `<label class="goal"><span>${EX[TESTS[k]].n}s</span> <b>${n} of ${goal}</b><progress max="${goal}" value="${Math.min(n, goal)}"></progress></label>`; }).join('')}
     <h2>Max reps in one set</h2>
     <div class="scroll"><table><thead><tr><th>Date</th><th>Pull-ups</th><th>Push-ups</th><th>Leg raises</th></tr></thead><tbody>
       ${S.tests.map(t => `<tr><td>${niceDate(t.d)}</td>${Object.keys(TESTS).map(k => `<td>${t[k]}${diff(t, k) ? ` <small>(${diff(t, k) > 0 ? '+' : '−'}${Math.abs(diff(t, k))})</small>` : ''}</td>`).join('')}</tr>`).join('')}

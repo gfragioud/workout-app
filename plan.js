@@ -12,6 +12,7 @@ export const EX = {
   weightedPullup: { n: 'Weighted pull-up', m: 'Lats, upper back, biceps', r: [4, 8], s: 4, kg: 1,
     do: ['Grip the dumbbell between your feet and cross your ankles', 'Brace your abs so the weight does not swing', 'Lower for two seconds, then step down onto a chair'],
     no: ['Dropping the dumbbell from height. Keep a chair beside you', 'Cutting the range to move more weight'] },
+  // Chin-ups and diamond push-ups left the plan; they stay here so older sessions still show in the log.
   chinup: { n: 'Chin-up', m: 'Lats, biceps', r: [6, 12], s: 3.5,
     do: ['Palms face you, hands shoulder-width apart', 'Lead with your chest toward the bar', 'Lower under control to straight arms'],
     no: ['Shrugging your shoulders to your ears at the top'] },
@@ -107,13 +108,14 @@ export const EX = {
 };
 
 // Each slot is one job in the plan; its list runs from easier to harder.
+// back: only the first set aims for the full target, later sets for this share of it. r: overrides the exercise's own range.
 export const SLOTS = {
   pull: { n: 'Pull-up strength', list: ['negPullup', 'pullup', 'weightedPullup'] },
-  chin: { n: 'Chin-up volume', list: ['negPullup', 'chinup', 'slowChinup'] },
+  chin: { n: 'Pull-ups toward 25', list: ['negPullup', 'pullup'] },
   row: { n: 'Rows', list: ['row'] },
   yraise: { n: 'Upper back', list: ['yraise'] },
   push: { n: 'Push-up strength', list: ['pushup', 'decline', 'archer'] },
-  pushvol: { n: 'Push-up volume', list: ['pushup', 'diamond', 'slowDiamond'] },
+  pushvol: { n: 'Push-ups toward 100', list: ['pushup'], r: [5, 100], back: 0.5 },
   pike: { n: 'Shoulder push-up', list: ['pike', 'elevatedPike'] },
   press: { n: 'Overhead press', list: ['press'] },
   hang: { n: 'Hanging abs', list: ['kneeRaise', 'legRaise', 'toesToBar'] },
@@ -136,37 +138,41 @@ export const DAYS = [
   { n: 'Push and lower back', f: 'Strength', warm: ['catCow', 'armCircles', 'hinge'], ramp: 'pushup',
     blocks: [[4, 60, ['push', 'rdl']], [3, 45, ['pike', 'birdDog']], [2, 30, ['hollow', 'suitcase']]] },
   { n: 'Pull and abs', f: 'Volume', warm: ['catCow', 'armCircles', 'scapPull'], ramp: 'pullup',
-    blocks: [[4, 60, ['chin', 'bicycle']], [3, 45, ['row', 'hang']], [2, 40, ['yraise', 'side']]] },
+    blocks: [[5, 60, ['chin', 'bicycle']], [2, 45, ['row', 'hang']], [2, 40, ['yraise', 'side']]] },
   { n: 'Push and lower back', f: 'Volume', warm: ['catCow', 'armCircles', 'hinge'], ramp: 'pushup',
-    blocks: [[4, 60, ['pushvol', 'slrdl']], [3, 45, ['press', 'birdDog']], [2, 30, ['plank', 'suitcase']]] },
+    blocks: [[4, 60, ['pushvol', 'slrdl']], [2, 45, ['press', 'birdDog']], [2, 30, ['plank', 'suitcase']]] },
 ];
 
 export const WEEKS = 6; // five building weeks, then a light one
+export const GOALS = { pull: 25, push: 100 };
 export const TESTS = { pull: 'pullup', push: 'pushup', legs: 'legRaise' };
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
 export const exOf = (slot, st) => SLOTS[slot].list[st.v];
+export const range = (slot, v) => SLOTS[slot].r ?? EX[SLOTS[slot].list[v]].r;
+/** Target for the later sets of a slot. Light weeks use it for every set. */
+export const backGoal = (slot, st) => Math.round(st.goal * (SLOTS[slot].back ?? 1));
 
 /** Fresh state for a slot at ladder position v. */
 export function start(slot, v, weights) {
   const ex = EX[SLOTS[slot].list[v]];
-  return { v, goal: ex.r[0], ...(ex.kg && { kg: weights[0] }) };
+  return { v, goal: range(slot, v)[0], ...(ex.kg && { kg: weights[0] }) };
 }
 
 /** Starting point for every slot, from tested maxes. */
 export function place({ pull, push, legs }, weights) {
   const v = {
-    pull: pull < 5 ? 0 : pull < 10 ? 1 : 2, chin: pull < 5 ? 0 : pull < 15 ? 1 : 2,
-    push: push < 20 ? 0 : push < 35 ? 1 : 2, pushvol: push < 30 ? 0 : 1, pike: push < 30 ? 0 : 1,
+    pull: pull < 5 ? 0 : pull < 10 ? 1 : 2, chin: pull < 5 ? 0 : 1,
+    push: push < 20 ? 0 : push < 35 ? 1 : 2, pike: push < 30 ? 0 : 1,
     hang: legs < 5 ? 0 : legs < 12 ? 1 : 2, hollow: legs < 5 ? 0 : 1, plank: push < 35 ? 0 : 1,
   };
   const slots = Object.fromEntries(Object.keys(SLOTS).map(k => [k, start(k, v[k] ?? 0, weights)]));
-  // For the tested moves themselves, about 60% of max can be repeated over several sets.
-  const from = { pullup: pull, chinup: pull, pushup: push, legRaise: legs };
+  // For the tested moves themselves, about 60% of max can be repeated over several sets, and 85% done once.
+  const from = { pullup: pull, pushup: push, legRaise: legs };
   for (const [k, st] of Object.entries(slots)) {
     const id = exOf(k, st);
-    if (from[id]) st.goal = clamp(Math.round(from[id] * 0.6), ...EX[id].r);
+    if (from[id]) st.goal = clamp(Math.round(from[id] * (SLOTS[k].back ? 0.85 : 0.6)), ...range(k, st.v));
   }
   return slots;
 }
@@ -174,7 +180,8 @@ export function place({ pull, push, legs }, weights) {
 /** Next session's target for a slot, given the reps or seconds done in each set. */
 export function advance(slot, st, sets, planned, weights) {
   if (sets.length < planned) return st;
-  const ex = EX[exOf(slot, st)], [min, max] = ex.r;
+  if (SLOTS[slot].back) sets = sets.slice(0, 1); // the long set decides
+  const ex = EX[exOf(slot, st)], [min, max] = range(slot, st.v);
   const step = ex.hold ? 5 : max >= 20 ? 2 : 1;
   const low = Math.min(...sets), avg = sets.reduce((a, b) => a + b, 0) / sets.length;
   if (low >= st.goal) {
@@ -208,7 +215,8 @@ export function buildSteps(day, slots, light) {
     const sets = light ? rounds - 1 : rounds;
     for (let set = 0; set < sets; set++) for (const slot of pair) {
       const id = `${b}.${set}.${slot}`, ex = exOf(slot, slots[slot]);
-      const step = { slot, set, sets, goal: slots[slot].goal };
+      const long = !!SLOTS[slot].back && !set && !light;
+      const step = { slot, set, sets, long, goal: set || light ? backGoal(slot, slots[slot]) : slots[slot].goal };
       steps.push(rest(id + 'r', secs));
       if (EX[ex].hold && EX[ex].per)
         steps.push(work(id, ex, { ...step, side: 'Left' }), rest(id + 's', 6, { note: 'Switch sides' }), work(id + 'R', ex, { ...step, side: 'Right' }));
@@ -243,6 +251,10 @@ export function where(log) {
   return { day: last ? (last.day + 1) % DAYS.length : 0, week, light: week === WEEKS - 1 };
 }
 
+/** Most reps ever done in one set of a tested move, from tests and logged sessions. */
+export const best = ({ tests, log }, key) => Math.max(0, ...tests.map(t => t[key]),
+  ...log.flatMap(e => Object.values(e.sets).flatMap(s => s.ex === TESTS[key] ? s.r : [])));
+
 export const parseWeights = text => [...new Set((String(text).match(/\d+(?:[.,]\d+)?/g) ?? [])
   .map(n => +n.replace(',', '.')).filter(n => n > 0 && n <= 100))].sort((a, b) => a - b);
 
@@ -256,13 +268,17 @@ export function parseState(json) {
     const setsOf = o => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => SLOTS[k]).map(([k, v]) =>
       [k, { ex: EX[v.ex] ? v.ex : SLOTS[k].list[0], ...(v.kg && { kg: num(v.kg) }), r: Array.from(v.r ?? [], n => num(n)) }]));
     const weights = parseWeights(raw.weights.join(' '));
+    const tests = (raw.tests ?? []).filter(t => isDate(t.d)).map(t => ({ d: t.d, pull: num(t.pull), push: num(t.push), legs: num(t.legs) }));
+    const placed = weights.length && tests.length ? place(tests.at(-1), weights) : null;
     const slots = raw.slots && weights.length ? Object.fromEntries(Object.keys(SLOTS).map(k => {
-      const s = raw.slots[k], v = Math.round(num(s?.v, 0, SLOTS[k].list.length - 1)), base = start(k, v, weights);
+      const s = raw.slots[k];
+      if (placed && !(s?.v < SLOTS[k].list.length)) return [k, placed[k]]; // that version left the plan: start from the last max test
+      const v = Math.round(num(s?.v, 0, SLOTS[k].list.length - 1)), base = start(k, v, weights);
       return [k, s ? { ...base, goal: Math.round(num(s.goal, 1, 300)), ...(base.kg && s.kg && { kg: num(s.kg, 1, 100) }) } : base];
     })) : null;
     return {
       at: num(raw.at, 0, Infinity), voice: raw.voice !== false, weights, slots,
-      tests: (raw.tests ?? []).filter(t => isDate(t.d)).map(t => ({ d: t.d, pull: num(t.pull), push: num(t.push), legs: num(t.legs) })),
+      tests,
       log: raw.log.filter(e => isDate(e.d) && DAYS[e.day]).map(e => ({ d: e.d, day: +e.day, mins: num(e.mins), light: !!e.light, sets: setsOf(e.sets) })),
       active: raw.active && (raw.active.test || DAYS[raw.active.day]) ? {
         day: +raw.active.day || 0, test: !!raw.active.test, light: !!raw.active.light, i: Math.round(num(raw.active.i)), t0: num(raw.active.t0, 0, Infinity),
